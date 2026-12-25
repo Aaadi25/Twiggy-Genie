@@ -1,0 +1,19 @@
+{
+  "name": "twiggy-genie",
+  "private": true,
+  "description": "Twiggy commerce API, MCP server and Genie ordering agent",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "setup": "npm --prefix api ci && npm --prefix web ci",
+    "dev:api": "npm --prefix api run dev",
+    "migrate": "npm --prefix api run migrate",
+    "seed": "npm --prefix api run seed",
+    "typecheck": "npm --prefix api run typecheck && npm --prefix web run typecheck",
+    "test": "npm --prefix api test && npm --prefix web test",
+    "verify": "npm --prefix api run verify",
+    "dev:web": "npm --prefix web run dev",
+    "eval": "npm --prefix api run eval"
+  }
+}

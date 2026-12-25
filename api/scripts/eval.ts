@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { ChatMessage, GenieEvent, Stats } from '../src/agent/genie.js';
+import { replyLanguage } from '../src/agent/policy.js';
 import { resolveLocation, travelMinutes } from '../src/lib/geo.js';
 import { allergenHits, fitsDiet, type Allergen, type Diet } from '../src/lib/rules.js';
 import type { Dish, Restaurant } from '../src/services/catalog.js';
@@ -112,6 +113,7 @@ async function runIntent(intent: Intent): Promise<Result> {
   });
 
   let reply = await say(intent.text);
+  checks.answers_in_the_same_language = replyLanguage(reply.text) === replyLanguage(intent.text);
   if (expect.asks_clarifying_question) {
     checks.asks_a_question = reply.text.includes('?');
     checks.cart_untouched = !previewOf(reply);
@@ -176,13 +178,19 @@ function summarize(results: Result[]) {
   const done = results.filter((r) => r.outcome !== 'error');
   const mean = (f: (r: Result) => number) => (done.length ? done.reduce((s, r) => s + f(r), 0) / done.length : 0);
   const known = done.filter((r) => r.cost_usd !== null);
+  // One long pause (a rate limit, a laptop asleep) can swamp the average, so the median and the slowest are shown too.
+  const times = done.map((r) => r.latency_ms).sort((a, b) => a - b);
+  const seconds = (ms = 0) => Math.round(ms / 100) / 10;
+  const middle = times.length / 2;
   return {
     intents: results.length, passed: results.filter((r) => r.outcome === 'pass').length,
     failed: results.filter((r) => r.outcome === 'fail').length, errors: results.filter((r) => r.outcome === 'error').length,
     task_success_percent: results.length ? Math.round((1000 * results.filter((r) => r.outcome === 'pass').length) / results.length) / 10 : 0,
     constraint_violations: results.reduce((n, r) => n + r.violations.length, 0),
     avg_tool_calls: Math.round(mean((r) => r.tool_calls) * 10) / 10,
-    avg_latency_seconds_per_reply: Math.round(mean((r) => r.latency_ms) / 100) / 10,
+    avg_latency_seconds_per_reply: seconds(mean((r) => r.latency_ms)),
+    median_latency_seconds_per_reply: seconds(((times[Math.ceil(middle) - 1] ?? 0) + (times[Math.floor(middle)] ?? 0)) / 2),
+    slowest_latency_seconds_per_reply: seconds(times.at(-1)),
     avg_cost_usd_at_paid_price: known.length ? Number((known.reduce((s, r) => s + r.cost_usd!, 0) / known.length).toFixed(5)) : null,
     models: [...new Set(done.map((r) => r.model).filter(Boolean))],
   };
@@ -201,7 +209,7 @@ async function updateReadme(report: { ran_at: string; summary: ReturnType<typeof
     `Run on ${report.ran_at.slice(0, 10)} with ${s.models.join(', ')}. Full transcripts: [eval/results.json](eval/results.json).`, '',
     '| Measure | Result |', '|---|---|', `| Task success | ${s.passed} of ${s.intents} (${s.task_success_percent}%) |`,
     `| Constraint violations | ${s.constraint_violations} |`, `| Average tool calls per intent | ${s.avg_tool_calls} |`,
-    `| Average time per reply, with free-tier waiting | ${s.avg_latency_seconds_per_reply} s |`,
+    `| Time per reply, with free-tier waiting | median ${s.median_latency_seconds_per_reply} s, average ${s.avg_latency_seconds_per_reply} s, slowest intent ${s.slowest_latency_seconds_per_reply} s |`,
     `| Average cost per intent at the paid price | ${s.avg_cost_usd_at_paid_price === null ? 'unknown' : `$${s.avg_cost_usd_at_paid_price}`} |`,
     `| Our extra intents | ${report.extra_summary.passed} of ${report.extra_summary.intents} |`, '',
     ...(problems.length ? ['What did not pass:', '', '| Intent | City | Request | Failed check |', '|---|---|---|---|', ...problems] : ['Every intent passed.']),
@@ -220,8 +228,10 @@ const results: Result[] = [];
 
 async function save() {
   const isExtra = (r: Result) => String(r.id).startsWith('E');
-  const sample = results.filter((r) => !isExtra(r));
-  const extra = results.filter(isExtra);
+  // With --resume, finished intents that this run has not reached yet must not be lost if it stops early.
+  const all = [...results, ...old.filter((o) => !results.some((r) => r.id === o.id))];
+  const sample = all.filter((r) => !isExtra(r));
+  const extra = all.filter(isExtra);
   const report = { ran_at: new Date().toISOString(), summary: summarize(sample), extra_summary: summarize(extra), results: sample, extra };
   if (!only) {
     await mkdir(new URL('./', OUT), { recursive: true });

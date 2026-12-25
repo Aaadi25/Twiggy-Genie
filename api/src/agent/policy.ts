@@ -61,3 +61,23 @@ export function mergeLimits(old: Limits, text: string): Limits {
     budget: q.maxPrice ?? old.budget,
   };
 }
+
+export type Language = 'English' | 'Hinglish' | 'Hindi';
+
+/** Words that also exist in English ("do", "main", "me", "to", "hi") prove nothing, so they are left out. */
+const HINGLISH = new Set(('kuch kuchh chahiye chaiye mujhe mujhko muje nahi nahin nai mat hai hain hoon hu ho hoga tha thi kar karo kardo karna kijiye '
+  + 'haan han haa ji bilkul theek thik accha acha achha andar khila khilao khana khana khaunga mangwa mangwao mangao laga lagao dijiye '
+  + 'dena dikhao dikha batao bata bhai yaar aur ya wala wali wale vala vali ka ki ke ko se mein kya kyu kyun kaise kitna kitne kitni '
+  + 'kaunsa kab kahan abhi jaldi thoda thodi zyada jyada teekha tikha meetha bina hatao hata nikalo ek teen mera meri mere apna '
+  + 'hamesha wahi pichla pichli phir bhook bhookh lagi sasta sasti raha rahi bhi sirf shakahari mungfali').split(' '));
+const ENGLISH = new Set(('a an the i im my is are was it its that this these those something anything some any what which where when how can could '
+  + 'would will want need get give show find make add remove change with without and or but not no in on at of for from under below '
+  + 'less more than have has am you your').split(' '));
+
+/** The language to answer in. Short neutral texts ("ok", "masala dosa") keep the language of the chat so far. */
+export function replyLanguage(text: string, before: Language = 'English'): Language {
+  if (/\p{Script=Devanagari}/u.test(text)) return 'Hindi';
+  const list = words(text);
+  if (list.some((w) => HINGLISH.has(w))) return 'Hinglish';
+  return list.some((w) => ENGLISH.has(w)) ? 'English' : before;
+}

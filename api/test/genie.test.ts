@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GenieEvent } from '../src/agent/genie.js';
-import { decide, isYes, mergeLimits } from '../src/agent/policy.js';
+import { decide, isYes, mergeLimits, replyLanguage } from '../src/agent/policy.js';
 import { mealSlot } from '../src/services/suggestions.js';
 import { readEvents, setup, type Client } from './helpers.js';
 
@@ -273,4 +273,39 @@ it('streams order steps until delivery', async () => {
   expect(steps.at(-1)).toBe('DELIVERED');
   expect(steps.length).toBeGreaterThanOrEqual(3);
   expect((await (await t.user()).get(`/api/orders/${order_id}/stream`)).status).toBe(404);
+});
+
+describe('reply language', () => {
+  it.each([['Something spicy under ₹300 in 30 minutes, no peanuts', 'English'], ['Make it two and add a dessert', 'English'],
+    ['kuch teekha khila do, 300 ke andar', 'Hinglish'], ['do kar do', 'Hinglish'], ['mujhe masala dosa chahiye', 'Hinglish'],
+    ['कुछ तीखा खिला दो', 'Hindi'], ['paneer butter masala', 'English']] as const)('%s: %s', (text, want) =>
+    expect(replyLanguage(text)).toBe(want));
+  it('neutral texts keep the language, a clear one changes it', () => {
+    for (const s of ['yes', 'ok', 'masala dosa', '👍']) expect(replyLanguage(s, 'Hinglish'), s).toBe('Hinglish');
+    expect(replyLanguage('show me something else', 'Hinglish')).toBe('English');
+  });
+  it('tells the model which language to use, also in later turns', async () => {
+    const c = await chat();
+    t.llm.script('Hello.');
+    await c.say('Something spicy under ₹300 in 30 minutes, no peanuts');
+    expect(t.llm.prompt).toMatch(/reply in English only[^\n]*$/);
+    t.llm.script('Theek hai.');
+    await c.say('kuch teekha khila do, 300 ke andar');
+    expect(t.llm.prompt).toMatch(/reply in Hinglish[^\n]*$/);
+    t.llm.script('Zaroor.');
+    await c.say('masala dosa');
+    expect(t.llm.prompt).toMatch(/reply in Hinglish[^\n]*$/);
+  });
+});
+
+describe('searching in vain', () => {
+  it('takes the search tool away after three searches in one message', async () => {
+    const c = await chat();
+    const search: [string, object][] = [['search_restaurants', { query: 'unicorn stew' }]];
+    t.llm.script(search, search, search, 'Sorry, there is no unicorn stew.');
+    await c.say('I want unicorn stew');
+    const offers = t.llm.requests.map((r) => r.tools.some((x) => x.function.name === 'search_restaurants'));
+    expect(offers).toEqual([true, true, true, false]);
+    expect(t.llm.requests.at(-1)!.tools.length).toBeGreaterThan(0);
+  });
 });

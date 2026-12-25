@@ -116,7 +116,7 @@ export function Chat({ initialId }: { initialId?: string }) {
     if (waiting) void send(waiting);
   }, [initialId, send]);
 
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages, error]);
+  useEffect(() => { void end.current?.scrollIntoView({ block: 'end' }); }, [messages, error]);
 
   const voice = useVoice((text, final) => {
     if (!final || sending.current) return setDraft(text);

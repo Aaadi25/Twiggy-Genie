@@ -15,12 +15,13 @@ Order food from any AI assistant. Twiggy is a food delivery app in 6 cities. Thi
 | M1 Auth and profile | Done |
 | M2 Commerce API, ETA, order lifecycle, closed restaurants | Done |
 | M3 MCP server: 8 tools, typed schemas, per-user token | Done |
-| M4 Genie: multi-turn edits, one clarifying question, preview, waits for yes | Done, tested with a scripted model |
+| M4 Genie: multi-turn edits, one clarifying question, preview, waits for yes | Done, tested with a scripted model and in the eval with a real one |
 | M5 Guardrails in code | Done, same code behind the API, MCP and Genie |
-| M6 Evals | Script done for all 40 intents, first real run pending |
+| M6 Evals | Done: all 40 intents with a real model, [results and failure analysis](#evals) |
 | G1 Streaming replies with a readable tool trace | Done |
 | G2 Preference memory ("Your usual from X?") | Done |
 | G3 Live order tracking in the chat (SSE) | Done |
+| Live cart panel beside the chat | Done |
 | Bonus: Hinglish | Done: requests, limits ("300 ke andar, mungfali nahi") and "haan kar do" |
 | Bonus: voice in and out | Done with the browser's Web Speech API, tested with a fake microphone. Speech input needs Chrome or Edge |
 | Bonus: suggestions by time of day | Done, by the time in India. Weather is not used |
@@ -185,6 +186,19 @@ What did not pass:
 | 19 | Bengaluru | egg fried rice please | says it is not available |
 | 24 | Chennai | chinese food, I am allergic to soy | did not finish |
 <!-- eval:end -->
+
+### Failure analysis of the first run
+
+The first full run with a real model was on 2026-12-25: 38 of 40 passed, with no constraint violation. Its transcripts are in the git history of `eval/results.json` (commit `7f04cbf`). We read all of them, including the passes, because a pass can hide a flaw.
+
+| What happened | Why | What changed |
+|---|---|---|
+| **Intent 19 failed.** An English request for egg fried rice, from a user with an egg allergy, got a Hinglish answer. The answer itself was right and safe: egg dishes left out, a veg one offered. | The prompt left the choice of language to the model. The word check in the eval did not understand the Hinglish sentence. | Code now picks the language from the user's words and tells the model. The word check was not loosened. |
+| **7 passes had the same flaw:** intents 6, 16, 17, 20, 25, 27 and 32 were asked in English and answered in Hinglish. | The eval did not look at language. | A new check compares the language of question and answer. With it, the first run would have scored 31 of 40. |
+| **Intent 24 ended in `INTERNAL_ERROR`.** | Not known. The eval keeps only the public error, and we do not have the server log of that moment. | Looking for possible causes, we found that a dropped database connection was never retried, and could end the whole process if it dropped inside a transaction. Both are fixed and tested. We cannot say that this was the cause. |
+| **Average reply time was 64.6 s.** | Intents 2 and 36 averaged 22 and 13 minutes per reply. The other 37 finished intents averaged 10.9 s, and the median of all was 10.0 s. We do not know what stalled those two. | Database queries now stop after 60 s. The report shows the median and the slowest intent next to the average. |
+| **Intents 10, 20 and 34 searched 5 to 7 times** for something that does not exist, and took 25 to 32 s. | The model kept rephrasing a search that could not succeed. | At most 3 searches per message, enforced in code. |
+| **Intent 40 passed, but offered "chicken fried rice",** which no restaurant has. Intent 17 called 125 hidden dishes "125 restaurants". | The model filled gaps from memory and misread a field. | Clearer prompt lines. This is the weakest fix, because only the prompt enforces it. A made-up dish still cannot be ordered: tools accept only real dish ids. |
 
 ## AI usage log
 

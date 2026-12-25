@@ -86,6 +86,10 @@ When the decision is "ask", the model gets no tools, so it can only ask. The mod
 
 `api/src/services/suggestions.ts` works out the usual from the last 30 orders: the restaurant ordered from most, and the dish chosen most often there. Cancelled orders, closed restaurants and dishes that no longer fit the profile do not count. It is a query over orders, not a separate store, so there is nothing to keep in sync. The model gets it as one line with real dish ids and is told never to add it unasked.
 
+## The live cart panel
+
+The web chat shows the user's real cart beside the conversation (`web/src/components/cart-panel.tsx`). It reads `/api/cart` again after every cart tool call and when the user returns to the tab, so it also shows changes made from Claude or Cursor. Changing a quantity there goes through the same checks as every other door. It also makes the bill in the chat out of date: the button on it disappears, and the server would refuse the old confirmation id anyway.
+
 ## Guardrails
 
 | Risk | Where it is stopped |

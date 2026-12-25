@@ -1,9 +1,9 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Chat } from '@/components/chat';
 import { OrderCard } from '@/components/order';
-import type { ChatMessage, GenieEvent, Order, Preview } from '@/lib/types';
+import type { Cart, ChatMessage, GenieEvent, Order, Preview } from '@/lib/types';
 
 const preview: Preview = {
   confirmation_id: 'c1', expires_at: '', delivery_address: '12, 5th Cross, Koramangala, Bengaluru', over_budget_by: 43,
@@ -21,17 +21,30 @@ const answer = (message: Partial<ChatMessage>, before: GenieEvent[] = []): Genie
   [{ type: 'start', conversation_id: 'chat-1' }, ...before, { type: 'done', message: { role: 'assistant', text: '', ...message }, stats }];
 
 let turns: GenieEvent[][];
+const EMPTY: Cart = { restaurant: null, items: [], item_count: 0, total: 0, eta_minutes: null, budget: 300, over_budget: false };
+let cart: Cart;
+let edits: object[];
 let sent: { message: string; conversation_id?: string }[];
 let stream: { onmessage?: (e: { data: string }) => void; close: () => void };
 
 beforeEach(() => {
   turns = [];
   sent = [];
+  cart = EMPTY;
+  edits = [];
   sessionStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('EventSource', class { close = vi.fn(); constructor() { stream = this as never; } });
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     if (path === '/api/profile') return Response.json({ user: { name: 'Asha (veg)', address: 'Koramangala', city: 'Bengaluru' } });
+    if (path === '/api/cart') return Response.json(cart);
+    if (path === '/api/cart/items') {
+      const body = JSON.parse(init!.body as string);
+      edits.push(body);
+      const [line] = preview.cart.items;
+      cart = { ...preview.cart, item_count: body.quantity, total: 343 * body.quantity, items: [{ ...line!, quantity: body.quantity, line_total: 343 * body.quantity }] };
+      return Response.json(cart);
+    }
     if (path === '/api/suggestions') {
       return Response.json({ meal: 'lunch', dishes: [{ dish_id: 'D1', name: 'Dal Makhani', price: 272, rating: 4.8, cuisine: 'North Indian', restaurant: 'Desi Hub 9' }],
         usual: { restaurant: { id: 'R001', name: 'Chaat Hub 1' }, items: [{ dish_id: 'D0001', name: 'Mysore Masala Dosa', quantity: 2 }], times: 3 } });
@@ -110,4 +123,33 @@ it('sends what was spoken and reads the answer aloud', async () => {
   heard('masala dosa', true);
   await waitFor(() => expect(spoken).toEqual(['Dosa for 343 rupees.']));
   expect(sent[0]!.message).toBe('masala dosa');
+});
+
+it('keeps the cart panel in step with Genie and with edits by hand', async () => {
+  const user = userEvent.setup();
+  const step = { name: 'preview_order', ok: true, summary: 'Total Rs 343', ms: 4 };
+  const card = { type: 'preview' as const, data: preview };
+  turns = [
+    answer({ text: 'Reply yes.', trace: [step], cards: [card] }, [{ type: 'tool_start', name: 'preview_order', args: {} }, { type: 'tool_end', ...step, card }]),
+    answer({ text: 'Here is the new bill.', cards: [card] }),
+  ];
+  render(<Chat />);
+  const panel = within(screen.getByRole('complementary', { name: 'Cart' }));
+  expect(panel.getByText(/Your cart is empty/)).toBeTruthy();
+
+  cart = preview.cart; // what the server has once Genie added the dish
+  await user.type(screen.getByLabelText('Message to Genie'), 'masala dosa{Enter}');
+  expect(await panel.findByText('Mysore Masala Dosa')).toBeTruthy();
+  expect(panel.getByText(/₹43 over your usual budget/)).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Yes, place order' })).toBeTruthy();
+
+  await user.click(panel.getByRole('button', { name: 'One more Mysore Masala Dosa' }));
+  expect(await panel.findByLabelText('Quantity 2')).toBeTruthy();
+  expect(edits).toEqual([{ dish_id: 'D0001', quantity: 2, mode: 'set' }]);
+  // The bill in the chat still says one dosa, so it can no longer be confirmed.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Yes, place order' })).toBeNull());
+
+  await user.click(panel.getByRole('button', { name: 'Review bill' }));
+  expect(await screen.findByRole('button', { name: 'Yes, place order' })).toBeTruthy();
+  expect(sent.at(-1)!.message).toBe('Show me the bill for my cart');
 });

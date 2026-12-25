@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: api
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ORDER_SIM_SPEED
+        value: "10"
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

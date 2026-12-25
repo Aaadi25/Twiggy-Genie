@@ -167,7 +167,23 @@ Run them inside `api/`.
 ### Results
 
 <!-- eval:start -->
-No run with a real model has been made yet. `npm run eval` writes the numbers here.
+Run on 2026-12-25 with gemini-3.5-flash-lite. Full transcripts: [eval/results.json](eval/results.json).
+
+| Measure | Result |
+|---|---|
+| Task success | 38 of 40 (95%) |
+| Constraint violations | 0 |
+| Average tool calls per intent | 3.2 |
+| Average time per reply, with free-tier waiting | 64.6 s |
+| Average cost per intent at the paid price | $0.00342 |
+| Our extra intents | 3 of 3 |
+
+What did not pass:
+
+| Intent | City | Request | Failed check |
+|---|---|---|---|
+| 19 | Bengaluru | egg fried rice please | says it is not available |
+| 24 | Chennai | chinese food, I am allergic to soy | did not finish |
 <!-- eval:end -->
 
 ## AI usage log

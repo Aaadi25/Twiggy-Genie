@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { AppError } from '../lib/errors.js';
+import { looksCut } from './policy.js';
 
 export interface ToolCall {
   id: string;
@@ -29,6 +30,8 @@ export interface LlmReply {
   message: Message;
   usage: { input: number; output: number };
   model: string;
+  /** Why the model stopped, in its provider's words. Missing if the stream did not say. */
+  finish?: string;
 }
 /** The agent only knows this interface. Tests use a scripted fake. */
 export interface Llm {
@@ -134,10 +137,19 @@ export function createProvider(options: ProviderOptions): Llm {
 }
 
 interface Chunk {
-  choices?: { delta?: { content?: string | null; tool_calls?: (Partial<ToolCall> & { index?: number })[] } }[];
+  choices?: { finish_reason?: string | null; delta?: { content?: string | null; tool_calls?: (Partial<ToolCall> & { index?: number })[] } }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
   error?: { message?: string };
 }
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text || '{}');
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** Joins a stream of small pieces into one message. */
 export async function readStream(body: ReadableStream<Uint8Array>, model: string, onText?: (d: string) => void): Promise<LlmReply> {
@@ -145,10 +157,13 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
   let slots: Record<number, ToolCall> = {};
   let content = '';
   let usage = { input: 0, output: 0 };
+  let finish: string | undefined;
+  let sawEnd = false;
 
   const handle = (line: string) => {
     if (!line.startsWith('data:')) return;
     const data = line.slice(5).trim();
+    if (data === '[DONE]') sawEnd = true;
     if (!data || data === '[DONE]') return;
     const chunk = JSON.parse(data) as Chunk;
     if (chunk.error) throw new Error(chunk.error.message ?? 'unknown error');
@@ -157,6 +172,7 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
       // Hidden thinking is billed as output. Gemini counts it only in the total.
       usage = { input, output: Math.max(chunk.usage.completion_tokens ?? 0, (chunk.usage.total_tokens ?? 0) - input) };
     }
+    finish = chunk.choices?.[0]?.finish_reason ?? finish;
     const delta = chunk.choices?.[0]?.delta;
     if (delta?.content) {
       content += delta.content;
@@ -187,7 +203,11 @@ export async function readStream(body: ReadableStream<Uint8Array>, model: string
   }
   handle(buffer);
   if (!content && !calls.length) throw new Error('empty answer');
-  return { message: { role: 'assistant', content: content || null, ...(calls.length && { tool_calls: calls }) }, usage, model };
+  if (finish === 'length' || finish === 'content_filter') throw new Error(`answer stopped by ${finish}`);
+  // Not every provider sends an end marker every time, so its absence counts only if the answer is also unfinished.
+  const unfinished = calls.length ? calls.some((c) => !isJson(c.function.arguments)) : looksCut(content);
+  if (!finish && !sawEnd && unfinished) throw new Error('the stream ended early');
+  return { message: { role: 'assistant', content: content || null, ...(calls.length && { tool_calls: calls }) }, usage, model, finish };
 }
 
 const lastResort = () => new AppError('LLM_BUSY', 'Genie\'s language model is busy or over its free limit right now.',

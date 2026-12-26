@@ -62,6 +62,12 @@ export function mergeLimits(old: Limits, text: string): Limits {
   };
 }
 
+/**
+ * True if a reply does not end like a finished answer, for example "I found" or "What are you craving? You".
+ * Closing quotes and markdown after the last sentence are fine, and so is an emoji or a bracket at the end.
+ */
+export const looksCut = (text: string) => !/[.!?…।)\]\p{Extended_Pictographic}][\s"'”’*_`\u200d\ufe0f]*$/u.test(text);
+
 export type Language = 'English' | 'Hinglish' | 'Hindi';
 
 /** Words that also exist in English ("do", "main", "me", "to", "hi") prove nothing, so they are left out. */

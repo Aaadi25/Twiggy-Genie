@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { GenieEvent } from '../src/agent/genie.js';
-import { decide, isYes, mergeLimits, replyLanguage } from '../src/agent/policy.js';
+import { decide, isYes, looksCut, mergeLimits, replyLanguage } from '../src/agent/policy.js';
 import { mealSlot } from '../src/services/suggestions.js';
 import { readEvents, setup, type Client } from './helpers.js';
 
@@ -307,5 +307,40 @@ describe('searching in vain', () => {
     const offers = t.llm.requests.map((r) => r.tools.some((x) => x.function.name === 'search_restaurants'));
     expect(offers).toEqual([true, true, true, false]);
     expect(t.llm.requests.at(-1)!.tools.length).toBeGreaterThan(0);
+  });
+});
+
+describe('replies that stop in the middle', () => {
+  it('knows a cut reply from a finished one', () => {
+    for (const s of ['I found', 'What are you craving? You', 'Total: Rs 272,', 'Kya aap', 'कुछ तीखा']) expect(looksCut(s), s).toBe(true);
+    for (const s of ['Done.', 'Shall I place it?', 'Enjoy! 😊', 'Say **yes**.', 'Reply "yes".', 'Confirm? (Yes/No)', 'Say *yes!*', 'ठीक है।'])
+      expect(looksCut(s), s).toBe(false);
+  });
+  it('asks the model again, and shows only the full answer', async () => {
+    const c = await chat();
+    t.llm.script(add('D0001'), PREVIEW, 'I found', 'One masala dosa for you. Shall I place the order?');
+    const r = await c.say('masala dosa');
+    expect(r.text).toBe('One masala dosa for you. Shall I place the order?');
+    const shown = r.events.reduce((s, e) => (e.type === 'text' ? s + e.delta : e.type === 'text_reset' ? '' : s), '');
+    expect(shown).toBe(r.text);
+  });
+  it('states the total and asks by itself if the second try is cut too', async () => {
+    const c = await chat();
+    t.llm.script(add('D0001'), PREVIEW, 'I found', 'I have');
+    const r = await c.say('masala dosa');
+    expect(r.text).toMatch(/Total Rs \d+, about \d+ minutes\. Reply yes to place the order\.$/);
+    expect(r.trace.filter((s) => s.name === 'preview_order')).toHaveLength(1);
+  });
+  it('keeps the bill when the model fails on the second try', async () => {
+    const c = await chat();
+    t.llm.script(add('D0001'), PREVIEW, 'I found', new Error('down'));
+    const r = await c.say('masala dosa');
+    expect(r.error).toBeUndefined();
+    expect(r.text).toMatch(/^I found\s+Total Rs \d+.*Reply yes to place the order\.$/s);
+  });
+  it('uses a fixed question if a clarifying question is cut twice', async () => {
+    const c = await chat();
+    t.llm.script('What are you craving? You', 'You');
+    expect((await c.say('make it two')).text).toMatch(/^Happy to help! .*\?$/);
   });
 });

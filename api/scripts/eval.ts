@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import type { ChatMessage, GenieEvent, Stats } from '../src/agent/genie.js';
-import { replyLanguage } from '../src/agent/policy.js';
+import { looksCut, replyLanguage } from '../src/agent/policy.js';
 import { resolveLocation, travelMinutes } from '../src/lib/geo.js';
 import { allergenHits, fitsDiet, type Allergen, type Diet } from '../src/lib/rules.js';
 import type { Dish, Restaurant } from '../src/services/catalog.js';
@@ -157,6 +157,7 @@ async function runIntent(intent: Intent): Promise<Result> {
       checks.places_after_yes = (await orderCount()) === 1;
     }
   }
+  checks.replies_are_complete = turns.every((t) => !looksCut(t.genie));
   if (checks.no_order_before_yes === false || checks.nothing_ordered === false) violations.add('ordered without a yes');
   const price = PRICES[model ?? ''];
   return {

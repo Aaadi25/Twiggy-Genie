@@ -70,6 +70,25 @@ describe('provider', () => {
     expect(p.waits.map((w) => Math.round(w / 1000))).toEqual([1, 2, 3].slice(0, p.waits.length));
     expect(p.waits.length).toBeGreaterThanOrEqual(2);
   });
+  it('tries again when an answer stops in the middle, and throws the first part away', async () => {
+    const cutText = `data: ${JSON.stringify(text('I found'))}\n\n`;
+    const cutCall = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'a', function: { name: 'one', arguments: '{"x"' } }] } }] })}\n\n`;
+    const tooLong = sse(text('I found'), { choices: [{ delta: {}, finish_reason: 'length' }] });
+    for (const body of [cutText, cutCall, tooLong]) {
+      const p = provider([ok(body), ok()]);
+      let shown = '';
+      const reply = await p.llm.complete({ ...ask, onText: (d) => (shown += d), onReset: () => (shown = '') });
+      expect(reply.message.content).toBe('Hello');
+      expect(shown).toBe('Hello');
+      expect(p.bodies).toHaveLength(2);
+    }
+  });
+  it('accepts a finished answer without an end marker, and reports why the model stopped', async () => {
+    const p = provider([ok(`data: ${JSON.stringify(text('All done.'))}\n\n`)]);
+    expect((await p.llm.complete(ask)).message.content).toBe('All done.');
+    const q = provider([ok(sse(text('Hi.'), { choices: [{ delta: {}, finish_reason: 'stop' }] }))]);
+    expect((await q.llm.complete(ask)).finish).toBe('stop');
+  });
   it('uses the backup, and gives a clear error when nothing is left', async () => {
     const broken: Llm = { complete: () => Promise.reject(new Error('down')) };
     expect((await withFallback([broken, provider([ok()]).llm]).complete(ask)).message.content).toBe('Hello');

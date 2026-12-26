@@ -8,6 +8,11 @@ Order food from any AI assistant. Twiggy is a food delivery app in 6 cities. Thi
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the diagram, the data model and the trade-offs.
 
+## Live links
+
+- Web app: https://twiggy-genie-drab-seven.vercel.app
+- MCP endpoint: https://twiggy-genie-api-3ooa.onrender.com/mcp
+
 ## Feature status
 
 | Item | Status |
@@ -66,7 +71,7 @@ The web app finds the API at `http://localhost:4000`. Set `API_URL` to change th
 5. Start a new chat. Genie now offers "Your usual from ...?".
 6. Send "something nice". Genie asks one question instead of guessing.
 7. Press the microphone and say "kuch teekha khila do, 300 ke andar". The answer is read aloud.
-8. In a terminal, run `npm run check:live -- https://YOUR-API` to show the traps being refused over MCP.
+8. In a terminal, run `npm run check:live -- https://twiggy-genie-api-3ooa.onrender.com` to show the traps being refused over MCP.
 
 ## Test logins
 
@@ -89,9 +94,9 @@ A signed-in user can also get a 60-day token for their own account from `POST /a
 
 ## Connect an MCP client
 
-The server speaks Streamable HTTP at `/mcp`. Replace `https://YOUR-API` with the live URL and `twg_...` with a token.
+The server speaks Streamable HTTP at `/mcp`. Replace `twg_...` with a token.
 
-**MCP Inspector**: run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `https://YOUR-API/mcp`, and add the header `Authorization` with the value `Bearer twg_...`.
+**MCP Inspector**: run `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter `https://twiggy-genie-api-3ooa.onrender.com/mcp`, and add the header `Authorization` with the value `Bearer twg_...`.
 
 **Cursor**, in `~/.cursor/mcp.json`:
 
@@ -99,7 +104,7 @@ The server speaks Streamable HTTP at `/mcp`. Replace `https://YOUR-API` with the
 {
   "mcpServers": {
     "twiggy": {
-      "url": "https://YOUR-API/mcp",
+      "url": "https://twiggy-genie-api-3ooa.onrender.com/mcp",
       "headers": { "Authorization": "Bearer twg_..." }
     }
   }
@@ -113,7 +118,7 @@ The server speaks Streamable HTTP at `/mcp`. Replace `https://YOUR-API` with the
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "https://YOUR-API/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-api-3ooa.onrender.com/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
       "env": { "TWIGGY_AUTH": "Bearer twg_..." }
     }
   }
@@ -140,7 +145,7 @@ A failed tool call has `isError: true` and the text `{"error": {"code", "message
 ```bash
 npm test                                   # everything
 npm run verify                             # only the trap tests, by name
-npm run check:live -- https://YOUR-API     # 16 checks against a running server
+npm run check:live -- https://twiggy-genie-api-3ooa.onrender.com     # 16 checks against a running server
 npm run eval                               # all sample intents, needs a running server with a model key
 ```
 

@@ -200,6 +200,17 @@ The first full run with a real model was on 2026-12-25: 38 of 40 passed, with no
 | **Intents 10, 20 and 34 searched 5 to 7 times** for something that does not exist, and took 25 to 32 s. | The model kept rephrasing a search that could not succeed. | At most 3 searches per message, enforced in code. |
 | **Intent 40 passed, but offered "chicken fried rice",** which no restaurant has. Intent 17 called 125 hidden dishes "125 restaurants". | The model filled gaps from memory and misread a field. | Clearer prompt lines. This is the weakest fix, because only the prompt enforces it. A made-up dish still cannot be ordered: tools accept only real dish ids. |
 
+### Second run
+
+The second full run was on 2026-12-26, against the live API and with the stricter language check: 40 of 40 passed, with no constraint violation, and 10.7 s per reply on average. We read the transcripts again, and two passes hid a flaw: the reply stopped in the middle of a sentence.
+
+| What happened | Why | What changed |
+|---|---|---|
+| **Intent 23** answered only "I found". The bill card was shown, then the scripted user said yes and the order was placed. **Intent 11** ended with "What are you craving? You". | Why the model's text stopped there is not known. Our code did not check how a stream ended and did not log the reason, so a half reply counted as a full one. | Code now notices a stream that broke off or a reply that ends in mid-sentence, throws it away and asks the model once more. If that fails too, code writes the total and the question itself. The log now records why the model stopped. |
+| **The eval passed both.** | It checked the bill and the order, not whether the sentences were complete. | A new check fails a cut-off reply. With it, this run would have scored 38 of 40. The numbers above are the measured ones, from before this check. |
+
+The new check only looks at how a reply ends, so it can miss a reply that is cut off exactly after a full sentence.
+
 ## AI usage log
 
 - Claude (Opus 5.6, in Claude Code) wrote most of the code, tests and docs, from a detailed specification and the brief. It also ran the tests while building.

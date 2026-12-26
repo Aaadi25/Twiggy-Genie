@@ -173,23 +173,18 @@ Run them inside `api/`.
 ### Results
 
 <!-- eval:start -->
-Run on 2026-12-25 with gemini-3.5-flash-lite. Full transcripts: [eval/results.json](eval/results.json).
+Run on 2026-12-26 with gemini-3.5-flash-lite. Full transcripts: [eval/results.json](eval/results.json).
 
 | Measure | Result |
 |---|---|
-| Task success | 38 of 40 (95%) |
+| Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
-| Average tool calls per intent | 3.2 |
-| Average time per reply, with free-tier waiting | 64.6 s |
-| Average cost per intent at the paid price | $0.00342 |
+| Average tool calls per intent | 2.9 |
+| Time per reply, with free-tier waiting | median 10.6 s, average 10.7 s, slowest intent 22.9 s |
+| Average cost per intent at the paid price | $0.00325 |
 | Our extra intents | 3 of 3 |
 
-What did not pass:
-
-| Intent | City | Request | Failed check |
-|---|---|---|---|
-| 19 | Bengaluru | egg fried rice please | says it is not available |
-| 24 | Chennai | chinese food, I am allergic to soy | did not finish |
+Every intent passed.
 <!-- eval:end -->
 
 ### Failure analysis of the first run
